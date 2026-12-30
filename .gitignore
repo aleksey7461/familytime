@@ -1,0 +1,6 @@
+.env
+data/
+windows-client.zip
+__pycache__/
+*.pyc 
+.venv/
