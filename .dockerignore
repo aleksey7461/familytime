@@ -1,0 +1,9 @@
+*
+!server
+!server/**
+!familytime
+!familytime/__init__.py
+!familytime/rules.py
+!requirements.txt
+!Dockerfile
+**/__pycache__
