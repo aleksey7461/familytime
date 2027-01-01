@@ -13,7 +13,7 @@ cd familytime
 bash setup.sh
 ```
 
-Confirm the LAN address and household time zone, then set a parent password of at least 12 characters. Setup prints the HTTP address and creates windows-client.zip for the Windows installer.
+Confirm the LAN address and household time zone, then set a parent password of at least 12 characters. Setup prints the HTTP address and creates windows-client.zip for the Windows installer. The first client build downloads the official Windows x64 embeddable Python ZIP from python.org and checks its SHA-256 against `windows/runtime.sha256`. Later builds reuse the verified file in `.runtime-cache/`. For offline builds, place the named ZIP there first.
 
 If your extractor discarded Unix file permissions, run this inside the project before setup:
 
@@ -27,7 +27,7 @@ Open the printed HTTP address on your PC or phone. HTTP sends passwords and toke
 
 1. In the dashboard select **Pair a device**, enter its name, and create a 15-minute code. The code is displayed once. You can issue a new code for a pending device.
 2. Set the desired limits and website rules. New devices start with a 120-minute daily budget, all-day access and an empty website blocklist.
-3. Transfer **windows-client.zip** to the separate parent administrator account on the Windows PC. Download/install official **64-bit CPython 3.11 or newer for all users**, under Program Files, if needed. The agent uses only the Python standard library. An offline Python installer can be transferred with the ZIP.
+3. Transfer **windows-client.zip** to the separate parent administrator account on the Windows PC. The ZIP includes a private Python runtime. Windows needs no separate Python setup.
 4. Extract the entire bundle inside the parent’s private profile. In its **windows** directory, right-click **Install.cmd → Run as administrator**. Accept the server address, select the child’s local standard username, and enter the pairing code. All three prompts are interactive.
 5. Fully close and reopen Chrome, Edge and Firefox once after installation. Subsequent policy changes apply while they are running. Allow around 15 seconds for a connected agent to receive a change and another report for dashboard confirmation.
 6. Complete the verification steps in **docs/WINDOWS.md** before relying on restrictions. The generated Windows ZIP contains the same guide as **README-WINDOWS.md**.

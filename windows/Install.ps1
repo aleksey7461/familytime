@@ -12,10 +12,23 @@ function Native([string]$Exe, [string[]]$ArgList) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe failed with exit code $LASTEXITCODE" }
 }
 function Copy-Code([string]$dest) {
+    $expected, $filename = (Get-Content "$PSScriptRoot\runtime.sha256" -Raw).Trim() -split '\s+'
+    $archive = Join-Path $PSScriptRoot $filename
+    if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
+        throw 'Missing runtime. Extract the entire windows-client.zip built by make-client.sh.'
+    }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+        throw 'Runtime checksum mismatch. Rebuild and re-extract windows-client.zip.'
+    }
+    Expand-Archive -LiteralPath $archive -DestinationPath "$dest\runtime"
+
     Copy-Item (Join-Path $source 'familytime') $dest -Recurse -Force
     foreach ($file in 'runner.py','Uninstall.ps1','Policy.ps1','Service.cs') {
         Copy-Item (Join-Path $PSScriptRoot $file) $dest -Force
     }
+    # Import the agent before pairing or stopping an existing service.
+    Native "$dest\runtime\python.exe" @('-I','-B',"$dest\runner.py",'check')
+    Set-Content "$dest\python.path" "$root\runtime\python.exe" -Encoding UTF8
     $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     Native $compiler @('/nologo','/target:exe','/platform:x64','/reference:System.ServiceProcess.dll',"/out:$dest\Familytime.exe","$dest\Service.cs")
 }
@@ -26,8 +39,6 @@ if ($Update) {
     Remove-Item $stage,$backup -Recurse -Force -ErrorAction SilentlyContinue
     New-Item $stage,$backup -ItemType Directory | Out-Null
     Copy-Code $stage
-    $python = (Get-Content "$root\python.path" -Raw).Trim()
-    Native $python @('-I','-m','compileall','-q',$stage)
     Stop-Service Familytime
     try {
         foreach ($item in (Get-ChildItem $stage)) {
@@ -53,9 +64,6 @@ if ($Update) {
     return
 }
 if ((Test-Path $root) -or (Get-Service Familytime -ErrorAction SilentlyContinue)) { throw 'Installation already exists. Use -Update or the installed Uninstall.ps1.' }
-$python = @(Get-ChildItem "$env:ProgramFiles\Python3*\python.exe" -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName)[0]
-if (!$python) { throw 'Install 64-bit CPython 3.11 or later for ALL users in Program Files, then rerun.' }
-Native $python @('-I','-c','import sys; sys.exit(0 if sys.version_info >= (3,11) and sys.maxsize > 2**32 else 1)')
 $suggested = ''
 if (Test-Path "$PSScriptRoot\server-url.txt") { $suggested = (Get-Content "$PSScriptRoot\server-url.txt" -Raw).Trim() }
 $server = (Read-Host "Dashboard HTTP URL [$suggested]").Trim().TrimEnd('/')
@@ -78,7 +86,7 @@ try {
     Native "$env:SystemRoot\System32\icacls.exe" @($root,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F')
     New-Item "$root\state" -ItemType Directory | Out-Null
     Copy-Code $root
-    Set-Content "$root\python.path" $python -Encoding UTF8
+    $python = "$root\runtime\python.exe"
     @{sid=$user.SID.Value;server=$server} | ConvertTo-Json | Set-Content "$root\config.json" -Encoding UTF8
     $code | & $python -I -B "$root\runner.py" pair
     if ($LASTEXITCODE) { throw 'Pairing failed. Check the address and code.' }

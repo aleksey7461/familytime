@@ -4,3 +4,5 @@ windows-client.zip
 __pycache__/
 *.pyc 
 .venv/
+
+.runtime-cache/

@@ -2,9 +2,11 @@
 
 ## Install
 
-Use a 64-bit Windows 10/11 PC with Windows PowerShell 5.1, Windows Defender Firewall enabled in all profiles, and an enabled **local standard** child account. Keep a separate parent administrator account with a known password. Install 64-bit CPython 3.11+ for **all users** into its normal Program Files directory. An official full Python installer for Windows, such as the 3.13 x64 installer, can be brought in on USB. No pip packages are needed on the child PC.
+Use a 64-bit Windows 10/11 PC with Windows PowerShell 5.1, Windows Defender Firewall enabled in all profiles, and an enabled **local standard** child account. Keep a separate parent administrator account with a known password. The Windows x64 bundle includes its own Python runtime. No separate Python or pip installation is required.
 
-From the Ubuntu project, run `bash make-client.sh` if the Windows bundle is missing. Transfer only windows-client.zip to the parent’s private profile. Extract everything. Right-click **windows/Install.cmd → Run as administrator** using the parent account. Keep the extracted code in a directory the child cannot modify. Before installing on a shared computer, close open browsers and save the child’s work.
+From the updated Ubuntu project, run `bash make-client.sh` to replace any old Windows bundle. Transfer only windows-client.zip to the parent’s private profile. Extract everything. Right-click **windows/Install.cmd → Run as administrator** using the parent account. Keep the extracted code in a directory the child cannot modify. Before installing on a shared computer, close open browsers and save the child’s work.
+
+Leave the inner `windows/python-…-embed-amd64.zip` intact. The installer checks its SHA-256 and extracts it into the protected Familytime folder. If you see a prompt to install CPython for all users, you are running the old installer. Extract the newly built bundle into a fresh folder.
 
 The installer takes the HTTP address, the local username and the dashboard’s one-time pairing code. It checks the account and policy conflicts, compiles the service host locally, installs to the protected Familytime folder in Program Files, installs the firewall/browser policies and checks worker readiness. If installed in strict mode, the child can access permitted public and LAN websites through the local proxy. Direct connections by the managed child to the internet or LAN will be blocked. Browser proxy settings also apply to other users of this Windows PC.
 
@@ -61,7 +63,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows\Install.ps1 -U
 
 Starting with version 1.2, the updated agent counts all unlocked, connected time by default, including unattended time. Press Win+L to pause.
 
-The updater stages and compiles new files before stopping the service. It keeps the pairing, usage journal and policy, and attempts a code rollback if startup fails. Keep the system-wide Python installation available at its original path. If upgrading Python into a new Program Files directory, update the administrator-protected python.path file to its full python.exe path while the service is stopped, then restart and rerun Check.ps1.
+The updater stages and compiles new files before stopping the service. It keeps the pairing, usage journal and policy, and attempts a code rollback if startup fails. It tests the bundled runtime before stopping the service. This also migrates installations that previously used a system-wide Python installation. The updater leaves other Python installations alone.
 
 ## Uninstall, inspect or restore access
 
