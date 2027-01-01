@@ -33,7 +33,7 @@ Use a throwaway local standard account and save open work before testing short b
 
 2. **Browser policy.** After a full quit and relaunch, inspect chrome://policy and edge://policy for ProxySettings and QuicAllowed; inspect about:policies in Firefox for a locked manual Proxy. In every browser open example.org, block example.org from the dashboard and try a fresh private window. It should fail after the next sync; another public domain should still load. Check the domain and a real subdomain. Observe the pending indicator clear on Overview.
 
-3. **Allowlist and expiry.** Configure allowlist mode with example.org only. Verify example.org loads and example.com fails. Add a one-minute exception for example.com, sync, and confirm access. Stop the Ubuntu dashboard after the rule arrives; wait for expiry and try a new request. It should fail without server contact. Switch the dashboard back on. A cached page can still be visible; use a fresh navigation or uncached resource.
+3. **Allowlist and expiry.** Create a named allowlist with example.org only, then choose **Use list**. Verify example.org loads and example.com fails. Add a one-minute exception for example.com, sync, and confirm access. Stop the Ubuntu dashboard after the rule arrives; wait for expiry and try a new request. It should fail without server contact. Switch the dashboard back on. A cached page can still be visible; use a fresh navigation or uncached resource.
 
 4. **Direct bypass.** In the **child’s** PowerShell in strict mode, these first two commands should fail and the third should reach the permitted site. In the browser-only mode the direct test may succeed. Test IPv6 as well if the LAN has working IPv6. Verify another working network application under the parent account can connect directly.
 
@@ -43,7 +43,7 @@ Use a throwaway local standard account and save open work before testing short b
    curl.exe --proxy http://127.0.0.1:17841 --connect-timeout 8 https://example.org/
    ```
 
-5. **Time accounting.** Use the child account for three minutes, lock with Win+L for three, then resume. Repeat with sleep, fast-user switching and a signed-out child. Compare History after synchronization. The active portion should be charged once, with small sampling differences; check locked and sleep time contributed no material usage. Leave an unlocked session idle for more than five minutes and check the dashboard reports Idle. Input simulation and passive media can affect idle estimates.
+5. **Time accounting.** Use the child account for three minutes, lock with Win+L for three, then resume. Repeat with sleep, fast-user switching and a signed-out child. Compare History after synchronization. The active portion should be charged once, with small sampling differences; check locked and sleep time contributed no material usage. Play a video for seven minutes without touching the keyboard or mouse. Confirm the full interval counts and the dashboard says Unlocked. Clear **Time limits → Count idle time while unlocked**, save, wait for sync and repeat. Check that the dashboard reports Idle after five minutes without input and stops counting. Enable the setting again and verify counting resumes.
 
 6. **Cutoffs.** Give the child six unused minutes, keep using the PC, and check five-minute and one-minute warnings. At zero, verify disconnect or sign-out, and try signing back in. Check the separate parent account remains usable. Add 15 minutes and verify child sign-in resumes. Repeat with a schedule ending shortly. Extra minutes must not override the schedule end. Test a zero-budget day, the midnight boundary and subtracting time below already-used time.
 
@@ -58,6 +58,8 @@ Use a fresh windows-client.zip produced by the updated Ubuntu project. In an ele
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows\Install.ps1 -Update
 ```
+
+Starting with version 1.2, the updated agent counts all unlocked, connected time by default, including unattended time. Press Win+L to pause.
 
 The updater stages and compiles new files before stopping the service. It keeps the pairing, usage journal and policy, and attempts a code rollback if startup fails. Keep the system-wide Python installation available at its original path. If upgrading Python into a new Program Files directory, update the administrator-protected python.path file to its full python.exe path while the service is stopped, then restart and rerun Check.ps1.
 

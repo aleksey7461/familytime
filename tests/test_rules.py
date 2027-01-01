@@ -33,6 +33,13 @@ class Rules(unittest.TestCase):
         for state in ("idle","locked","away","restricted"):
             self.assertEqual(rules.charge(state,"active",2,2,40),0)
             self.assertEqual(rules.charge("active",state,2,2,40),0)
+    def test_delayed_polls_and_clock_drift(self):
+        self.assertEqual(rules.charge("active","active",25,25,100),25)
+        self.assertEqual(rules.charge("active","active",25,25,10),10)
+        pair = [rules.charge("active","active",tick,2,100) for tick in (1.985,2.015)]
+        self.assertAlmostEqual(sum(pair),4)
+        for tick,wall in [(20,3600),(20,1),(-1,2),(3600,3600),(10,0)]:
+            self.assertEqual(rules.charge("active","active",tick,wall,5000),0)
     def test_dst(self):
         z=ZoneInfo("America/New_York")
         self.p["days"][6]={"limit":1440,"start":0,"end":180}

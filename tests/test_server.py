@@ -77,6 +77,58 @@ class API(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(b["policy"]["domains"],["lesson.net"]);self.assertEqual(b["allowance"]["quota"],135*60)
         changed=await self.post("/api/agent/sync",{"status":"idle","revision":1,"usage":{}},{"X-Family-Request":"1","Authorization":"Bearer "+t})
         self.assertEqual((await changed.json())["policy"],b["policy"])
+    async def test_saved_filters_and_agent_policy(self):
+        d, token = await self.enroll()
+        path = "/api/parent/devices/" + d["id"]
+        async def read():
+            return await (await self.client.get(path, headers=self.h)).json()
+        async def change(action, status=200, **fields):
+            rev = (await read())["policy"]["revision"]
+            result = await self.post(path, {"action":action,"revision":rev,**fields})
+            self.assertEqual(result.status, status, await result.text())
+            detail = await read()
+            self.assertEqual(detail["policy"]["revision"], rev + (status == 200))
+            return detail
+
+        # A device created by an earlier release only has mode and domains.
+        with self.app["store"].db() as db:
+            db.execute("UPDATE devices SET policy=json_set(json_remove(policy,'$.count_idle'),'$.domains',json_array('old.net')) WHERE id=?", (d["id"],))
+        initial = await read()
+        self.assertTrue(initial["policy"]["count_idle"])
+        original = initial["active_list"]
+        self.assertEqual(initial["web_lists"][original]["domains"], ["old.net"])
+        ids = {}
+        for mode, name in [("blocklist","Games"), ("allowlist","Study"), ("allowlist","Weekend")]:
+            detail = await change("save_list", name=name, mode=mode, domains=[name+".NET",name.lower()+".net"])
+            self.assertEqual(detail["active_list"], original)
+            self.assertEqual(detail["policy"]["domains"], ["old.net"])
+            ids[name] = next(k for k,v in detail["web_lists"].items() if v["name"]==name)
+        await change("save_list", 400, name=" study ", mode="allowlist", domains=[])
+        await change("save_list", 400, name="Invalid", mode="blocklist", domains=["http://bad.net"])
+        await change("activate_list", 400, list_id="missing")
+        await change("exception", domain="extra.net", minutes=5)
+        await change("activate_list", list_id=ids["Study"])
+        await change("delete_list", 400, list_id=ids["Study"])
+        detail = await change("save_list", list_id=ids["Study"], name="Lessons", mode="allowlist", domains=["Lesson.net"])
+        self.assertEqual(detail["policy"]["domains"], ["lesson.net"])
+        await change("schedule", 400, days=detail["policy"]["days"], count_idle="false")
+        detail = await change("schedule", days=detail["policy"]["days"], count_idle=False)
+        headers = {**self.h,"Authorization":"Bearer "+token}
+        response = await self.post("/api/agent/sync", {"status":"active","revision":1,"usage":{}}, headers)
+        policy = (await response.json())["policy"]
+        self.assertEqual(policy, detail["policy"])
+        self.assertFalse(policy["count_idle"])
+        self.assertNotIn("web_lists", policy)
+        self.assertEqual(policy["mode"], "allowlist")
+        self.assertEqual(policy["exceptions"][0]["domain"], "extra.net")
+        detail = await change("activate_list", list_id=ids["Games"])
+        self.assertEqual(detail["policy"]["domains"], ["games.net"])
+        self.assertEqual(detail["policy"]["mode"], "blocklist")
+        detail = await change("delete_list", list_id=ids["Weekend"])
+        self.assertNotIn(ids["Weekend"], detail["web_lists"])
+        self.assertEqual(detail["web_lists"][ids["Study"]]["name"], "Lessons")
+        self.assertEqual(detail["web_lists"][original]["domains"], ["old.net"])
+
     async def test_delete_revokes_token(self):
         d,t=await self.enroll();path="/api/parent/devices/"+d["id"]
         await self.post(path,{"action":"remove","revision":1})

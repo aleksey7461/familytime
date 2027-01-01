@@ -76,6 +76,41 @@ class HTTP(unittest.IsolatedAsyncioTestCase):
                 finally:await runner.cleanup()
 
 class Sampling(unittest.TestCase):
+    def test_idle_video_delayed_sample_midnight_and_sleep(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            local = Local(root/"db")
+            self.addCleanup(local.db.close)
+            policy = rules.defaults()
+            self.assertTrue(policy.pop("count_idle"))  # Simulate the cached policy before an upgrade.
+            local.put("bundle", {"id":"unit", "zone":"UTC", "policy":policy,
+                       "tzfile":base64.b64encode(Path("/usr/share/zoneinfo/UTC").read_bytes()).decode()})
+            win = Desktop()
+            win.username = lambda sid: "child"
+            win.observe = lambda user: (win.state, [7])
+            win.warn = lambda ids, left: None
+            with patch.object(agent, "win", win), patch.object(agent, "STATE", root):
+                a = agent.Agent(local, {"sid":"managed"})
+                midnight = datetime(2026, 11, 3, tzinfo=a.zone).timestamp()
+                win.state = "active"
+                a.sample(midnight-10, 90, True)
+                win.state = "idle"
+                a.sample(midnight+15, 115, True)
+                self.assertEqual(local.pending(), {"2026-11-02":10, "2026-11-03":15})
+                for t in range(17, 618, 2):
+                    a.sample(midnight+t, 100+t, True)
+                self.assertEqual(local.used("2026-11-03"), 617)
+                a.sample(midnight+4219, 719, True)  # Slept for one hour.
+                for i, state in enumerate(["locked", "away", "idle"], 1):
+                    win.state = state
+                    a.sample(midnight+4219+2*i, 719+2*i, True)
+                self.assertEqual(local.used("2026-11-03"), 617)
+                a.bundle["policy"]["count_idle"] = False
+                a.sample(midnight+4227, 727, True)
+                a.sample(midnight+4229, 729, True)
+                self.assertEqual(a.status, "idle")
+                self.assertEqual(local.used("2026-11-03"), 617)
+
     def test_warning_cutoff_offline_restart_sleep_and_unlock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);local=Local(root/"db")

@@ -2,6 +2,7 @@
 import ctypes as C
 from ctypes import wintypes as W
 import os
+from .rules import IDLE_SECONDS
 
 wts=C.WinDLL("wtsapi32",use_last_error=True)
 net=C.WinDLL("netapi32",use_last_error=True)
@@ -107,7 +108,7 @@ def observe(user):
                 continue
             if v.flags==0:
                 states.append("locked")
-            elif v.last and (v.now-v.last)>=300*10_000_000:
+            elif v.last and (v.now-v.last)>=IDLE_SECONDS*10_000_000:
                 states.append("idle")
             else:
                 states.append("active")

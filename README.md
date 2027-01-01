@@ -40,7 +40,7 @@ Open the printed HTTP address on your PC or phone. HTTP sends passwords and toke
 |---|---|
 | Overview | See current device status, time available before the next cutoff, today’s active usage, Monday-to-date total and daily usage chart. Add 30 minutes, subtract 15, or enter a custom amount. |
 | Time limits | Set each weekday’s total minutes and one allowed interval. Use 00:00–24:00 for all day. Set the limit to 0 for a day off. Split an overnight interval at midnight onto two days. |
-| Website rules | Choose blocklist or allowlist. Enter one domain per line. A domain includes all its subdomains. Add or revoke an expiring allow exception. |
+| Website rules | Save multiple named blocklists and allowlists per PC. Choose **Use list** to activate one. An existing filter appears as **Default**. Editing the active list applies on save. Switch lists before deleting the active one. |
 | History | Inspect daily totals and recent parent actions or reported restriction events. Select up to 366 days. An unreported day is labelled separately from a reported zero. |
 | Device selector | Switch between independently paired PCs. To retire a PC, uninstall its agent first, then remove it from History. Removal deletes the device’s server history and revokes its token. |
 
@@ -48,7 +48,11 @@ Adjustments apply only to the current household date. For example, adding 30 min
 
 ### What counts as screen time
 
-The service samples the child’s Windows sessions about every two seconds. An unlocked, connected session with input in the last five minutes counts. Locked, disconnected and sleeping intervals do not count. Several sessions for the same user count once. The idle cutoff means long periods of passive video playback or reading can be undercounted. On sessions where Windows supplies no last-input timestamp, the agent counts unlocked time. Sampling introduces a few seconds of uncertainty around transitions.
+The updated Windows service counts all unlocked, connected time by default, including videos, controller games and unattended time. This also applies to existing PCs after updating the agent. Press **Win+L** when stepping away. Locking, disconnecting, signing out or sleeping pauses the timer. Multiple sessions for the same user count once.
+
+To restore the five-minute idle pause, clear **Time limits → Count idle time while unlocked** and save the schedule. Windows may report no input during playback or controller use. If Windows provides no last-input timestamp, unlocked time still counts.
+
+The agent samples about every two seconds. It counts delayed intervals up to five minutes when both samples qualify and the awake clock agrees with wall time within two seconds. Longer gaps and large clock changes are skipped because the session state during the gap is unknown. A lock and unlock between samples can go undetected. The dashboard receives totals about every 15 seconds.
 
 The server sends the household’s IANA time-zone data to the agent. Daily resets, weekday rules and charts follow that zone even if Windows displays another zone. Keep the system clocks accurate. Warnings appear at roughly five minutes and one minute before the budget or allowed interval ends. Abrupt parent changes and waking up after a cutoff can take effect without those warnings.
 
@@ -65,6 +69,8 @@ At a cutoff the service disables the *selected child account* and requests a ses
 ## Limits of enforcement
 
 The supported target is an x64 Windows 10/11 desktop, a local standard child account and a separate local administrator. Test a currently supported Windows edition/build. Microsoft-account, Entra, domain and Family Safety managed identities are outside this release’s account-enforcement path. Browser coverage targets current desktop Chrome, Edge and Firefox with local machine proxy policies honored. Check each browser’s policy page on the real PC. Enterprise policy conflicts or profiles that ignore the proxy can leave the browser without connectivity in strict mode.
+
+Each list accepts up to 500 domains, one per line. An entry covers its subdomains. New lists are saved without changing the active filter. Temporary access applies across lists until revoked or expired.
 
 Allowlist mode starts with all hostnames denied. A site may need separate login, content delivery and media domains. Add only the dependencies it needs. An exception grants its domain and subdomains in either mode. Domain names can refer to public sites or household web servers on ordinary private LAN addresses. The proxy supports HTTP (80) and HTTPS (443). It rejects IP literals, loopback, link-local destinations and nonstandard ports. Plain HTTP supports fixed-length requests; chunked request uploads, plain HTTP protocol upgrades and Expect/Continue are rejected. Normal HTTPS traffic tunnels through transparently, including HTTPS uploads.
 
@@ -96,7 +102,9 @@ docker compose start dashboard
 
 Restore the archive into a fresh copy of this release with the service stopped and the same LAN IP and file owner, then run `docker compose up -d --build`. The restored snapshot defines the available server history. See the Windows guide to replay locally retained daily totals if the backup predates accepted reports.
 
-**Update** by backing up, then extracting the new project files over the installation directory. Preserve .env and data/. Run `docker compose up -d --build`, then `bash make-client.sh` to produce a fresh Windows bundle. Use the Windows updater described in the guide. Prefer the same server/agent release version. There are no automatic cloud updates.
+For updates through GitHub, follow the [deployment guide](docs/DEPLOY.md). Older checkouts track live files, so complete the one-time migration before pulling.
+
+**Update from an archive** by backing up, then extracting the new project files over the installation directory. Preserve .env and data/. Run `docker compose up -d --build`, then `bash make-client.sh` to produce a fresh Windows bundle. Use the Windows updater described in the guide. Prefer the same server/agent release version. There are no automatic cloud updates.
 
 **If first setup is interrupted**, keep .env and the database. After fixing the cause, finish the remaining steps individually:
 

@@ -49,7 +49,7 @@ async function load(quiet=false){
 function connection(d){
  const el=$("#connection");el.hidden=!d;if(!d)return;
  el.classList.toggle("online",d.online&&d.status!=="error");
- let state=!d.paired?"Awaiting pairing":!d.online?"Offline":{active:"In use",idle:"Idle",away:"Signed out or disconnected",locked:"Locked",restricted:"Time restricted",error:"Agent error"}[d.status];
+ let state=!d.paired?"Awaiting pairing":!d.online?"Offline":{active:d.policy.count_idle?"Unlocked":"In use",idle:"Idle",away:"Signed out or disconnected",locked:"Locked",restricted:"Time restricted",error:"Agent error"}[d.status];
  el.textContent=state;
  el.title=d.last_seen?`Last report ${stamp(d.last_seen)}`:"No reports yet";
 }
@@ -78,11 +78,46 @@ function overview(){
 }
 function schedule(){
  const rows=data.policy.days.map((r,i)=>`<div class="weekrow"><strong>${weekdays[i].slice(0,3)}</strong><input name="l${i}" aria-label="${weekdays[i]} daily minutes" type="number" min="0" max="1440" value="${r.limit}" required><input name="s${i}" aria-label="${weekdays[i]} starts" value="${clock(r.start)}" required pattern="[0-2][0-9]:[0-5][0-9]"><input name="e${i}" aria-label="${weekdays[i]} ends" value="${clock(r.end)}" required pattern="[0-2][0-9]:[0-5][0-9]"></div>`).join("");
- return `<section class="card"><h2>Weekly schedule</h2><p class="muted sub">Hours use ${esc(data.zone)}. Use 24:00 for midnight, or set the daily limit to zero for a day off.</p><form id="schedule"><div class="weekrow head"><span>Day</span><span>Daily minutes</span><span>From</span><span>Until</span></div>${rows}<div class="buttons"><button class="primary">Save schedule</button></div></form></section>`;
+ return `<section class="card"><h2>Weekly schedule</h2><p class="muted sub">Hours use ${esc(data.zone)}. Use 24:00 for midnight, or set the daily limit to zero for a day off.</p><form id="schedule"><div class="weekrow head"><span>Day</span><span>Daily minutes</span><span>From</span><span>Until</span></div>${rows}
+ <div class="space"><label><input type="checkbox" name="count_idle" ${data.policy.count_idle?"checked":""}> Count idle time while unlocked</label>
+ <p class="muted">Includes videos, controller games and unattended time. Lock the PC to pause. Uncheck to pause after five minutes without input.</p></div>
+ <div class="buttons"><button class="primary">Save schedule</button></div></form></section>`;
+}
+function listGroup(mode){
+ const block=mode==="blocklist";
+ const items=Object.entries(data.web_lists).filter(([,item])=>item.mode===mode);
+ return `<section class="card">
+ <div class="cardhead"><h2>${block?"Blocklists":"Allowlists"}</h2><button class="secondary" data-new-list="${mode}">＋ New ${mode}</button></div>
+ <p class="muted">${block?"Block listed sites and allow others.":"Allow only listed sites. An empty allowlist blocks all sites."}</p>
+ ${items.map(([id,item])=>{
+   const active=id===data.active_list,n=item.domains.length;
+   return `<div class="row listrow">
+    <div><strong>${esc(item.name)}</strong> ${active?'<span class="tag">Active</span>':""}<br><small>${n} domain${n===1?"":"s"}</small></div>
+    <div class="buttons">
+     ${active?"":`<button class="primary" data-activate-list="${id}">Use list</button>`}
+     <button class="secondary" data-edit-list="${id}">Edit</button>
+     ${active?"":`<button class="danger" data-delete-list="${id}">Delete</button>`}
+    </div></div>`;
+ }).join("")||`<p class="muted">No ${mode}s saved yet.</p>`}
+ </section>`;
+}
+function editList(mode,id){
+ const item=data.web_lists[id],active=id===data.active_list;
+ showModal(`${item?"Edit":"New"} ${mode}`,`<div class="formgrid">
+  <label class="field">List name<input name="name" maxlength="60" required autofocus value="${esc(item?.name||"")}"></label>
+  <label class="field">Domains<textarea name="domains" rows="8" spellcheck="false" placeholder="example.org">${esc(item?.domains.join("\n")||"")}</textarea></label>
+  <small>Enter up to 500 domains, one per line. Each includes its subdomains.</small>
+  <small>${active?"Saving changes the active filter.":"Choose Use list after saving to activate this filter."}</small>
+ </div>`,active?"Save and apply":"Save list",async f=>{
+  const domains=f.get("domains").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  await save("save_list",{list_id:id,name:f.get("name"),mode,domains},active?"Active filter updated.":"List saved.");
+  $("#dialog").close();
+ });
 }
 function websites(){
  const p=data.policy;
- return `<section class="card"><form id="web" class="formgrid"><h2>Website filter</h2><label class="field">Mode<select name="mode"><option value="blocklist">Block listed websites</option><option value="allowlist" ${p.mode==="allowlist"?"selected":""}>Allow only listed websites</option></select></label><label class="field">Domains<textarea name="domains" rows="6" spellcheck="false">${esc(p.domains.join("\n"))}</textarea></label><p class="muted">One domain per line. Each entry also covers its subdomains.</p><div><button class="primary">Save website rules</button></div></form></section>
+ return `<p class="muted">One list is active at a time. Temporary access applies across all lists.</p>
+ ${listGroup("blocklist")}${listGroup("allowlist")}
  <section class="card"><h2>Temporary access</h2><p class="muted sub">Allow a website until its exception expires.</p><form id="exception" class="inline"><label class="field">Domain<input name="domain" required></label><label class="field">Minutes<input type="number" min="1" max="10080" name="minutes" value="30" required></label><button class="secondary">Allow temporarily</button></form><div class="space">${p.exceptions.filter(x=>x.until>Date.now()/1000).map(e=>`<div class="row"><span><strong>${esc(e.domain)}</strong><br><small>Until ${esc(stamp(e.until))}</small></span><button class="secondary" data-revoke="${esc(e.domain)}">Revoke</button></div>`).join("")}</div></section>`;
 }
 function history(){
@@ -119,6 +154,14 @@ document.addEventListener("click",e=>{
  if(t.id==="first")pair();
  if(t.dataset.min)work(()=>save("adjust",{minutes:+t.dataset.min},"Today’s budget updated."));
  if(t.id==="custom")showModal("Adjust today’s budget",'<label class="field">Minutes to add or subtract<input name="minutes" type="number" min="-1440" max="1440" value="15" required></label>',"Apply adjustment",async f=>{await save("adjust",{minutes:+f.get("minutes")});$("#dialog").close()});
+ const {newList,editList:editId,activateList,deleteList}=t.dataset;
+ if(newList)editList(newList);
+ if(editId)editList(data.web_lists[editId].mode,editId);
+ if(activateList)work(()=>save("activate_list",{list_id:activateList},"Active filter updated."));
+ if(deleteList)showModal("Delete website list?",`<p>Delete “${esc(data.web_lists[deleteList].name)}” and its saved domains?</p>`,"Delete list",async()=>{
+  await save("delete_list",{list_id:deleteList},"List deleted.");
+  $("#dialog").close();
+ });
  if(t.dataset.revoke)work(()=>save("revoke",{domain:t.dataset.revoke}));
  if(t.id==="recode")work(async()=>showCode((await save("recode",{},"New code created.")).code));
  if(t.id==="remove")showModal("Remove this device?",'<p>This permanently deletes its usage history and pairing. The Windows agent keeps enforcing its cached policy until uninstalled.</p>',"Remove device",async()=>{await save("remove",{},"Device removed.");$("#dialog").close()});
@@ -130,8 +173,7 @@ $("#view").onchange=e=>{
 $("#view").onsubmit=e=>{
  e.preventDefault();const f=new FormData(e.target);
  const minutes=k=>{const [h,m]=f.get(k).split(":").map(Number);return h*60+m};
- if(e.target.id==="schedule")work(()=>save("schedule",{days:weekdays.map((_,i)=>({limit:+f.get("l"+i),start:minutes("s"+i),end:minutes("e"+i)}))}));
- if(e.target.id==="web")work(()=>save("web",{mode:f.get("mode"),domains:f.get("domains").split(/\r?\n/).map(s=>s.trim()).filter(Boolean)}));
+ if(e.target.id==="schedule")work(()=>save("schedule",{count_idle:f.has("count_idle"),days:weekdays.map((_,i)=>({limit:+f.get("l"+i),start:minutes("s"+i),end:minutes("e"+i)}))}));
  if(e.target.id==="exception")work(()=>save("exception",{domain:f.get("domain"),minutes:+f.get("minutes")}));
 };
 loadDevices().catch(e=>{if($("#login").hidden){signedOut();$("#loginerror").textContent=e.message}});

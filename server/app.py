@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, TZPATH
 from aiohttp import web
 from familytime import rules
 from server.store import Store, digest, log
+from server.web_lists import change_list, split_policy
 
 STATIC = Path(__file__).with_name("static")
 
@@ -84,8 +85,15 @@ async def devices(r):
         key, code = r.app["store"].pair_code(db,name.strip())
         return web.json_response({"id":key,"code":code})
 
+def load_policy(row):
+    policy = json.loads(row["policy"])
+    policy.setdefault("count_idle", True)
+    active, lists = split_policy(policy)
+    return policy, active, lists
+
 def bundle(r, row):
-    return {"id":row["id"],"policy":json.loads(row["policy"]),"zone":r.app["zone"].key,
+    policy, _, _ = load_policy(row)
+    return {"id":row["id"],"policy":policy,"zone":r.app["zone"].key,
             "tzfile":r.app["tzfile"]}
 
 async def pair(r):
@@ -138,7 +146,7 @@ async def detail(r):
         row = db.execute("SELECT * FROM devices WHERE id=?", (key,)).fetchone()
         if not row:
             return fail(404,"Device no longer exists.")
-        p = json.loads(row["policy"])
+        p, active, lists = load_policy(row)
         local = datetime.now(r.app["zone"])
         today = local.date()
         if r.method=="POST":
@@ -149,10 +157,14 @@ async def detail(r):
             try:
                 if action == "schedule":
                     p["days"] = rules.days(b["days"])
+                    if "count_idle" in b:
+                        if not isinstance(b["count_idle"], bool):
+                            raise ValueError("Invalid idle time setting.")
+                        p["count_idle"] = b["count_idle"]
                     msg = "Weekly schedule updated"
-                elif action == "web":
-                    p.update(rules.web(b))
-                    msg = f"Website {p['mode']} saved"
+                elif action in ("web", "save_list", "activate_list", "delete_list"):
+                    active, msg = change_list(lists, active, b)
+                    p.update(rules.web(lists[active]))
                 elif action == "adjust":
                     minutes = rules.integer(b["minutes"],-1440,1440)
                     k = today.isoformat()
@@ -184,6 +196,7 @@ async def detail(r):
             except ValueError as e:
                 return fail(400,str(e))
             p["adjust"] = {k:v for k,v in p["adjust"].items() if k>=today.isoformat()}
+            p.update(active_list=active, web_lists=lists)
             p["revision"] += 1
             db.execute("UPDATE devices SET policy=? WHERE id=?",(json.dumps(p),key))
             log(db,key,msg)
@@ -197,6 +210,7 @@ async def detail(r):
             history.append({"day":k,"seconds":raw.get(k,0),"reported":k in raw})
         quota=rules.allowance(p,local,raw.get(today.isoformat(),0))
         return web.json_response({"id":key,"name":row["name"],"paired":bool(row["secret"]),
+           "web_lists":lists,"active_list":active,
            "status":row["status"],"last_seen":row["last_seen"],"online":bool(row["last_seen"] and time.time()-row["last_seen"]<50),
            "applied":row["applied"],"policy":p,"zone":r.app["zone"].key,"today":today.isoformat(),
            "history":history,"week":sum(x["seconds"] for x in history[-1-today.weekday():]),"allowance":quota,

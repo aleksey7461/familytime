@@ -104,15 +104,26 @@ class Agent:
             self.previous = None
             return
 
+        policy = self.bundle["policy"]
+        if state == "idle" and policy.get("count_idle", True):
+            state = "active"
         midnight = local_time.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
         amount = charge(self.previous, state, elapsed, wall_elapsed, now - midnight.timestamp())
+        if elapsed > 10 or wall_elapsed > 12:
+            logging.info("Delayed sample %s -> %s: awake %.1fs, wall %.1fs, charged today %.1fs",
+                         self.previous, state, elapsed, wall_elapsed, amount)
         new_day = self.local.get("last_day") != day
+        if new_day and now - wall_elapsed < midnight.timestamp():
+            before_midnight = charge(self.previous, state, elapsed, wall_elapsed, elapsed) - amount
+            if before_midnight > 0:
+                previous_day = datetime.fromtimestamp(now - wall_elapsed, self.zone).date()
+                self.local.add(previous_day.isoformat(), before_midnight)
         if new_day or amount:
             self.local.add(day, amount)
         if new_day:
             self.local.put("last_day", day)
 
-        budget = allowance(self.bundle["policy"], local_time, self.local.used(day))
+        budget = allowance(policy, local_time, self.local.used(day))
         healthy = filter_ready and state != "error"
         allowed = healthy and budget["allowed"]
         gate(self.local, user, not allowed)

@@ -2,7 +2,8 @@
 import re
 from datetime import timedelta
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
+IDLE_SECONDS = 300
 STATES = {"active", "idle", "locked", "away", "restricted", "error"}
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?")
 
@@ -25,7 +26,7 @@ def domain(value):
 
 def defaults():
     return {"days": [{"limit": 120, "start": 0, "end": 1440} for _ in range(7)],
-            "mode": "blocklist", "domains": [], "exceptions": [], "adjust": {}, "revision": 1}
+            "count_idle": True, "mode": "blocklist", "domains": [], "exceptions": [], "adjust": {}, "revision": 1}
 
 def days(data):
     if not isinstance(data, list) or len(data) != 7:
@@ -73,7 +74,11 @@ def allowance(policy, local, used):
                 reason="Outside allowed hours" if not inside else "Daily limit reached" if not left else "")
 
 def charge(previous, current, elapsed, wall_elapsed, seconds_today):
-    # Both ends must be active. Never charge a suspended/stalled interval or yesterday's seconds.
-    if previous != "active" or current != "active" or not 0 <= elapsed <= 10 or not 0 <= wall_elapsed <= 12:
+    if previous != "active" or current != "active":
         return 0
-    return max(0, min(elapsed, wall_elapsed, seconds_today))
+    # Busy PCs can miss polls. Trust the sleep-excluding Windows clock when
+    # wall time agrees, but don't infer activity beyond a full idle window.
+    if not 0 < elapsed <= IDLE_SECONDS or wall_elapsed <= 0 or abs(wall_elapsed - elapsed) > 2:
+        return 0
+    # Taking the smaller clock delta every poll accumulates rounding losses.
+    return max(0, min(elapsed, seconds_today))
